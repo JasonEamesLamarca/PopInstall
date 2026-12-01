@@ -4,7 +4,7 @@
 #
 # Distro: Jason's Pop!_OS Custom Remix
 # Base:   Pop!_OS 24.04 LTS (noble)
-# Regenerated: 2026-10-23 16:26 UTC
+# Regenerated: 2026-12-01 06:54 UTC
 
 set -euo pipefail
 
@@ -1091,5 +1091,135 @@ else
     sudo rm -f "$POLICY"
 fi
 echo "    Default browser: $BROWSER ($(xdg-settings get default-web-browser))"
+
+# ---------------------------------------------------------------------------
+# [39] Development: Clipboard tools for Claude Code image paste (wl-clipboard + xclip)  (2026-11-17)
+# ---------------------------------------------------------------------------
+# Installed the command-line clipboard tools that Claude Code needs to paste images. On
+# Linux, Claude Code does not read the clipboard itself: when you press Ctrl+V in its
+# prompt, it runs an external tool to get the image, 'wl-paste' (from wl-clipboard) on
+# Wayland or 'xclip' on X11. Pop!_OS 24.04 with COSMIC runs a Wayland session
+# (XDG_SESSION_TYPE=wayland) and ships neither tool. So every Ctrl+V of a screenshot or
+# copied image failed with a 'no image found in clipboard' error, even when the clipboard
+# did hold an image. wl-clipboard is the real fix. xclip is installed too, as a fallback for
+# anything running under X11/XWayland (DISPLAY=:1 is also set on this machine).
+echo ">>> [39] Clipboard tools for Claude Code image paste (wl-clipboard + xclip)"
+sudo apt install -y wl-clipboard xclip
+
+# ---------------------------------------------------------------------------
+# [40] Graphics Drivers: NVIDIA laptops: stop suspend hangs (turn off the driver's S0ix suspend mode)  (2026-12-01)
+# ---------------------------------------------------------------------------
+# Fixed a laptop that froze on about half of all suspends and had to be power-cycled. The
+# machine is a Lenovo Legion 5 (AMD Ryzen 'Hawk Point' with Radeon iGPU + GeForce RTX 5060
+# Laptop), running kernel 7.2 with NVIDIA driver 595. Its firmware offers only s2idle
+# ('modern standby'): the kernel logs 'ACPI: PM: (supports S0 S4 S5)' and
+# /sys/power/mem_sleep shows only [s2idle], so there is no S3 deep sleep to fall back on.
+# The driver package turns on NVIDIA's S0ix power management by default
+# (NVreg_EnableS0ixPowerManagement=1 in /usr/lib/modprobe.d/nvidia-graphics-drivers-
+# sleep.conf), and that suspend path hung the machine. Setting it to 0 makes the driver use
+# the older method: it saves video memory to a file in /var/tmp during suspend. After the
+# change every suspend resumed, including an overnight sleep of over 7 hours. The option
+# goes on the kernel command line (via kernelstub), not in modprobe.d, for reasons given in
+# the notes. The entry does nothing on machines without the NVIDIA driver, or where the
+# firmware also offers S3 'deep' sleep.
+echo ">>> [40] NVIDIA laptops: stop suspend hangs (turn off the driver's S0ix suspend mode)"
+OPT=nvidia.NVreg_EnableS0ixPowerManagement=0
+if ! modinfo nvidia >/dev/null 2>&1; then
+    echo "    NVIDIA driver not installed -- skipping"
+elif grep -qw deep /sys/power/mem_sleep; then
+    echo "    Firmware supports S3 deep sleep -- S0ix fix not needed, skipping"
+elif grep -q "$OPT" /etc/kernelstub/configuration; then
+    echo "    $OPT is already on the kernel command line"
+else
+    sudo kernelstub -a "$OPT"
+    echo "    Added $OPT -- reboot to apply"
+fi
+
+# ---------------------------------------------------------------------------
+# [41] Power / Session: Laptop lid: closing it turns the screen off but never suspends  (2026-12-01)
+# ---------------------------------------------------------------------------
+# Made closing the laptop lid keep the machine fully running (downloads, containers, SSH
+# sessions, a connected external monitor) and only turn the built-in screen off. By default
+# systemd-logind suspends on lid close (HandleLidSwitch=suspend). A logind drop-in sets all
+# three lid actions (on battery, on AC, docked) to 'ignore'. On COSMIC the built-in panel
+# then stayed lit with the lid shut, so a small user service also watches the lid state.
+# When the lid closes it sets every backlight to 0, and when it opens it restores the
+# earlier brightness. The brightness goes through logind's SetBrightness D-Bus call, so it
+# needs no root and no udev rule. This complements entry 13 (no idle suspend): together the
+# laptop only sleeps when you choose Suspend in the menu.
+echo ">>> [41] Laptop lid: closing it turns the screen off but never suspends"
+sudo install -d -m 755 /etc/systemd/logind.conf.d
+printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' | sudo tee /etc/systemd/logind.conf.d/lid-ignore.conf > /dev/null
+sudo systemctl kill -s HUP systemd-logind   # reload logind config without ending the session
+
+mkdir -p ~/.local/bin ~/.config/systemd/user
+cat > ~/.local/bin/lid-screen-off <<'EOF'
+#!/bin/bash
+# Lid closed: every backlight to 0. Lid opened: previous brightness restored.
+# Suspend on lid close is turned off separately (logind lid-ignore.conf).
+LID=$(ls /proc/acpi/button/lid/*/state 2>/dev/null | head -1)
+[ -n "$LID" ] || { echo "no lid switch found"; exit 0; }
+set_bl() { busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto \
+  org.freedesktop.login1.Session SetBrightness ssu backlight "$1" "$2"; }
+declare -A saved; prev=open
+while sleep 1; do
+  state=$(awk '{print $2}' "$LID")
+  if [[ $state == closed && $prev == open ]]; then
+    for d in /sys/class/backlight/*; do n=${d##*/}; saved[$n]=$(cat "$d/brightness"); set_bl "$n" 0; done
+  elif [[ $state == open && $prev == closed ]]; then
+    for n in "${!saved[@]}"; do set_bl "$n" "${saved[$n]}"; done; saved=()
+  fi
+  prev=$state
+done
+EOF
+chmod +x ~/.local/bin/lid-screen-off
+cat > ~/.config/systemd/user/lid-screen-off.service <<'EOF'
+[Unit]
+Description=Turn off laptop backlight when lid is closed
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/lid-screen-off
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now lid-screen-off.service
+
+# ---------------------------------------------------------------------------
+# [42] Applications: Portainer CE: web GUI for Docker (plus a launcher for the WinApps Windows VM)  (2026-12-01)
+# ---------------------------------------------------------------------------
+# Installed Portainer Community Edition, a web dashboard for Docker, to start, stop and
+# inspect containers (logs, stats, a shell inside a container, images, volumes) without the
+# command line. It runs as a container itself, restarts with Docker at boot, and listens
+# only on 127.0.0.1:9443, so nothing on the network can reach it. The Windows VM on this
+# machine is not a separate hypervisor: it is the WinApps 'dockur/windows' container
+# (QEMU/KVM inside Docker). So Portainer starts and stops it too, and an app-menu launcher
+# opens the VM's own web console on 127.0.0.1:8006. The launcher is only created when a
+# container named 'WinApps' exists. The entry needs Docker already installed and the user in
+# the 'docker' group, and does nothing otherwise.
+echo ">>> [42] Portainer CE: web GUI for Docker (plus a launcher for the WinApps Windows VM)"
+if ! command -v docker >/dev/null 2>&1; then
+    echo "    Docker is not installed -- skipping Portainer"
+else
+    docker volume create portainer_data > /dev/null
+    if docker container inspect portainer >/dev/null 2>&1; then
+        echo "    A 'portainer' container already exists -- leaving it as is"
+    else
+        docker run -d --name portainer --restart=unless-stopped -p 127.0.0.1:9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce:lts
+    fi
+    mkdir -p ~/.local/share/applications ~/.local/bin
+    printf '%s\n' '[Desktop Entry]' 'Name=Portainer (Docker)' 'Comment=Manage Docker containers' 'Exec=xdg-open https://localhost:9443' 'Icon=docker' 'Terminal=false' 'Type=Application' 'Categories=System;' > ~/.local/share/applications/portainer.desktop
+    if docker container inspect WinApps >/dev/null 2>&1; then
+        printf '%s\n' '#!/bin/bash' '# Start the WinApps Windows container (if stopped) and open its web console.' 'docker start WinApps >/dev/null 2>&1' 'for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8006/ && break; sleep 1; done' 'xdg-open http://127.0.0.1:8006/' > ~/.local/bin/windows-vm
+        chmod +x ~/.local/bin/windows-vm
+        printf '%s\n' '[Desktop Entry]' 'Name=Windows VM Console' 'Comment=Start the WinApps Windows container and open its console' "Exec=$HOME/.local/bin/windows-vm" 'Icon=computer' 'Terminal=false' 'Type=Application' 'Categories=System;' > ~/.local/share/applications/windows-vm.desktop
+    fi
+    update-desktop-database ~/.local/share/applications 2>/dev/null || true
+    echo "    Open https://localhost:9443 within 5 minutes to create the admin user"
+    echo "    Setup token: docker logs portainer 2>&1 | grep setup_token"
+fi
 
 echo "=== Done. ==="
