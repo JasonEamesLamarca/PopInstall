@@ -37,19 +37,19 @@ stay in lockstep.
 
 ## What it sets up
 
-38 entries across these areas (see the guide for the full detail on each):
+42 entries across these areas (see the guide for the full detail on each):
 
 | Area | Examples |
 |------|----------|
 | **Desktop / Appearance** | COSMIC tweaks, themes, fonts |
 | **Shell / Terminal** | oh-my-posh prompt with Nerd Font glyphs |
-| **Development** | VS Code, Node, PowerShell + Azure tooling, git/SSH setup |
-| **Applications** | Everyday GUI apps (Flatpak/apt/snap as appropriate) |
+| **Development** | VS Code, Node, PowerShell + Azure tooling, git/SSH setup, clipboard tools for Claude Code image paste |
+| **Applications** | Everyday GUI apps (Flatpak/apt/snap as appropriate), Portainer web GUI for Docker |
 | **Browsers** | Native-package Chromium (default) and Microsoft Edge (optional); one setting picks which is the default browser |
 | **Networking** | SMB/CIFS + NFS clients, NAS mount, **Wi-Fi analysis & security-auditing toolkit** |
 | **Communication / Email** | Evolution + Exchange/Microsoft 365 backend |
 | **Device Management** | **Microsoft Intune enrollment** (Company Portal, identity broker, Edge) so the machine registers in Entra ID for Conditional Access |
-| **Gaming, Printing, Power, Graphics drivers** | Steam, CUPS, session tweaks, GPU firmware |
+| **Gaming, Printing, Power, Graphics drivers** | Steam, CUPS, session tweaks, GPU firmware, NVIDIA laptop suspend fix, lid-close behaviour |
 | **System Maintenance** | Full apt upgrade, PackageKit stack |
 
 ## Quick start
