@@ -1172,38 +1172,6 @@
         "systemctl --user enable --now lid-screen-off.service"
       ],
       "notes": "VERIFY: busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager HandleLidSwitch should return 'ignore'. 'systemctl --user is-active lid-screen-off' should return 'active'. Close the lid, wait 2 seconds and look into the gap: the screen should be dark. Open it and the brightness returns within a second. WHY ALL BACKLIGHTS: on a hybrid-graphics laptop more than one backlight device can exist (here amdgpu_bl1 and nvidia_0), and which one drives the panel depends on the graphics mode. Dimming all of them works in every mode. The script polls /proc/acpi/button/lid/*/state once a second, which costs almost nothing. It exits cleanly on machines without a lid. To suspend now, use the power menu or 'systemctl suspend', because the lid no longer does. CAUTION: a closed laptop that is running heats up more, so don't put it in a bag. If some panel still glows faintly at brightness 0, the alternative is turning the output off with cosmic-randr. That was not needed on this machine. REVERT: sudo rm /etc/systemd/logind.conf.d/lid-ignore.conf && sudo systemctl kill -s HUP systemd-logind; systemctl --user disable --now lid-screen-off; rm ~/.local/bin/lid-screen-off ~/.config/systemd/user/lid-screen-off.service."
-    },
-    {
-      "id": 42,
-      "date": "2026-12-01",
-      "category": "Applications",
-      "name": "Portainer CE: web GUI for Docker (plus a launcher for the WinApps Windows VM)",
-      "description": "Installed Portainer Community Edition, a web dashboard for Docker, to start, stop and inspect containers (logs, stats, a shell inside a container, images, volumes) without the command line. It runs as a container itself, restarts with Docker at boot, and listens only on 127.0.0.1:9443, so nothing on the network can reach it. The Windows VM on this machine is not a separate hypervisor: it is the WinApps 'dockur/windows' container (QEMU/KVM inside Docker). So Portainer starts and stops it too, and an app-menu launcher opens the VM's own web console on 127.0.0.1:8006. The launcher is only created when a container named 'WinApps' exists. The entry needs Docker already installed and the user in the 'docker' group, and does nothing otherwise.",
-      "method": "docker run + .desktop launchers (user scope)",
-      "requires_sudo": false,
-      "commands": [
-        "if ! command -v docker >/dev/null 2>&1; then",
-        "    echo \"    Docker is not installed -- skipping Portainer\"",
-        "else",
-        "    docker volume create portainer_data > /dev/null",
-        "    if docker container inspect portainer >/dev/null 2>&1; then",
-        "        echo \"    A 'portainer' container already exists -- leaving it as is\"",
-        "    else",
-        "        docker run -d --name portainer --restart=unless-stopped -p 127.0.0.1:9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce:lts",
-        "    fi",
-        "    mkdir -p ~/.local/share/applications ~/.local/bin",
-        "    printf '%s\\n' '[Desktop Entry]' 'Name=Portainer (Docker)' 'Comment=Manage Docker containers' 'Exec=xdg-open https://localhost:9443' 'Icon=docker' 'Terminal=false' 'Type=Application' 'Categories=System;' > ~/.local/share/applications/portainer.desktop",
-        "    if docker container inspect WinApps >/dev/null 2>&1; then",
-        "        printf '%s\\n' '#!/bin/bash' '# Start the WinApps Windows container (if stopped) and open its web console.' 'docker start WinApps >/dev/null 2>&1' 'for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8006/ && break; sleep 1; done' 'xdg-open http://127.0.0.1:8006/' > ~/.local/bin/windows-vm",
-        "        chmod +x ~/.local/bin/windows-vm",
-        "        printf '%s\\n' '[Desktop Entry]' 'Name=Windows VM Console' 'Comment=Start the WinApps Windows container and open its console' \"Exec=$HOME/.local/bin/windows-vm\" 'Icon=computer' 'Terminal=false' 'Type=Application' 'Categories=System;' > ~/.local/share/applications/windows-vm.desktop",
-        "    fi",
-        "    update-desktop-database ~/.local/share/applications 2>/dev/null || true",
-        "    echo \"    Open https://localhost:9443 within 5 minutes to create the admin user\"",
-        "    echo \"    Setup token: docker logs portainer 2>&1 | grep setup_token\"",
-        "fi"
-      ],
-      "notes": "FIRST LOGIN: Portainer gives you 5 minutes after it starts to create the admin user, then locks setup for security ('the Portainer instance timed out for security purposes' in its log). If that happens, run 'docker restart portainer' and get a new setup token with 'docker logs --since 10s portainer 2>&1 | grep setup_token'. The browser warns about Portainer's self-signed certificate: accept it. Choose 'Get Started' to manage the local Docker. SHORTER PASSWORD: setup requires at least 12 characters and there is no way to change that before the first user exists. Set up with a long temporary password, then lower the minimum under Settings -> Authentication -> Password rules, and change the password under My account (top right). SECURITY: Portainer mounts /var/run/docker.sock, which gives it full control of Docker and effectively root on the machine. That is why it is bound to 127.0.0.1 only. Use a strong password, and don't publish port 9443 to the network. WINDOWS VM: shut Windows down from inside Windows when you can. Stopping the container is like pulling the plug. For day-to-day use, the 'winapps' command still opens Windows apps in their own windows over RDP (127.0.0.1:3389). The launcher only adds a quick way to start the VM and see its screen. UPDATE Portainer: docker pull portainer/portainer-ce:lts && docker rm -f portainer, then run this entry again (the data stays in the portainer_data volume). REVERT: docker rm -f portainer && docker volume rm portainer_data; rm ~/.local/share/applications/portainer.desktop ~/.local/share/applications/windows-vm.desktop ~/.local/bin/windows-vm."
     }
   ]
 }

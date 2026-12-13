@@ -4,7 +4,7 @@
 #
 # Distro: Jason's Pop!_OS Custom Remix
 # Base:   Pop!_OS 24.04 LTS (noble)
-# Regenerated: 2026-12-01 06:54 UTC
+# Regenerated: 2026-12-13 23:43 UTC
 
 set -euo pipefail
 
@@ -1187,39 +1187,5 @@ WantedBy=default.target
 EOF
 systemctl --user daemon-reload
 systemctl --user enable --now lid-screen-off.service
-
-# ---------------------------------------------------------------------------
-# [42] Applications: Portainer CE: web GUI for Docker (plus a launcher for the WinApps Windows VM)  (2026-12-01)
-# ---------------------------------------------------------------------------
-# Installed Portainer Community Edition, a web dashboard for Docker, to start, stop and
-# inspect containers (logs, stats, a shell inside a container, images, volumes) without the
-# command line. It runs as a container itself, restarts with Docker at boot, and listens
-# only on 127.0.0.1:9443, so nothing on the network can reach it. The Windows VM on this
-# machine is not a separate hypervisor: it is the WinApps 'dockur/windows' container
-# (QEMU/KVM inside Docker). So Portainer starts and stops it too, and an app-menu launcher
-# opens the VM's own web console on 127.0.0.1:8006. The launcher is only created when a
-# container named 'WinApps' exists. The entry needs Docker already installed and the user in
-# the 'docker' group, and does nothing otherwise.
-echo ">>> [42] Portainer CE: web GUI for Docker (plus a launcher for the WinApps Windows VM)"
-if ! command -v docker >/dev/null 2>&1; then
-    echo "    Docker is not installed -- skipping Portainer"
-else
-    docker volume create portainer_data > /dev/null
-    if docker container inspect portainer >/dev/null 2>&1; then
-        echo "    A 'portainer' container already exists -- leaving it as is"
-    else
-        docker run -d --name portainer --restart=unless-stopped -p 127.0.0.1:9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce:lts
-    fi
-    mkdir -p ~/.local/share/applications ~/.local/bin
-    printf '%s\n' '[Desktop Entry]' 'Name=Portainer (Docker)' 'Comment=Manage Docker containers' 'Exec=xdg-open https://localhost:9443' 'Icon=docker' 'Terminal=false' 'Type=Application' 'Categories=System;' > ~/.local/share/applications/portainer.desktop
-    if docker container inspect WinApps >/dev/null 2>&1; then
-        printf '%s\n' '#!/bin/bash' '# Start the WinApps Windows container (if stopped) and open its web console.' 'docker start WinApps >/dev/null 2>&1' 'for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8006/ && break; sleep 1; done' 'xdg-open http://127.0.0.1:8006/' > ~/.local/bin/windows-vm
-        chmod +x ~/.local/bin/windows-vm
-        printf '%s\n' '[Desktop Entry]' 'Name=Windows VM Console' 'Comment=Start the WinApps Windows container and open its console' "Exec=$HOME/.local/bin/windows-vm" 'Icon=computer' 'Terminal=false' 'Type=Application' 'Categories=System;' > ~/.local/share/applications/windows-vm.desktop
-    fi
-    update-desktop-database ~/.local/share/applications 2>/dev/null || true
-    echo "    Open https://localhost:9443 within 5 minutes to create the admin user"
-    echo "    Setup token: docker logs portainer 2>&1 | grep setup_token"
-fi
 
 echo "=== Done. ==="

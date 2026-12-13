@@ -37,14 +37,14 @@ stay in lockstep.
 
 ## What it sets up
 
-42 entries across these areas (see the guide for the full detail on each):
+41 entries across these areas (see the guide for the full detail on each):
 
 | Area | Examples |
 |------|----------|
 | **Desktop / Appearance** | COSMIC tweaks, themes, fonts |
 | **Shell / Terminal** | oh-my-posh prompt with Nerd Font glyphs |
 | **Development** | VS Code, Node, PowerShell + Azure tooling, git/SSH setup, clipboard tools for Claude Code image paste |
-| **Applications** | Everyday GUI apps (Flatpak/apt/snap as appropriate), Portainer web GUI for Docker |
+| **Applications** | Everyday GUI apps (Flatpak/apt/snap as appropriate) |
 | **Browsers** | Native-package Chromium (default) and Microsoft Edge (optional); one setting picks which is the default browser |
 | **Networking** | SMB/CIFS + NFS clients, NAS mount, **Wi-Fi analysis & security-auditing toolkit** |
 | **Communication / Email** | Evolution + Exchange/Microsoft 365 backend |
